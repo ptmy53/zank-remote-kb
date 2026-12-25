@@ -195,6 +195,7 @@ struct ContentView: View {
                 }
                 Section(header: Text("Bilgi")) {
                     Text("Aynı Wi-Fi ağında olun. Box'ta Zank KB erişilebilirlik servisi açık olmalı.").font(.footnote)
+                    Text("Sürüm: " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?") + ")").font(.footnote).foregroundColor(.secondary)
                 }
             }
             .navigationTitle("Ayarlar")
