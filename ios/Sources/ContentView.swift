@@ -200,7 +200,7 @@ struct ContentView: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let icon = icon { Image(systemName: icon) }
-                Text(title).bold(big)
+                if big { Text(title).bold() } else { Text(title) }
             }
             .frame(minWidth: big ? 64 : nil, minHeight: big ? 44 : nil)
             .frame(maxWidth: big ? nil : .infinity)
