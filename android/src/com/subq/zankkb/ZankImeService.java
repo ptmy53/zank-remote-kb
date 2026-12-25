@@ -382,64 +382,116 @@ public class ZankImeService extends AccessibilityService {
                     }
                 } catch (Throwable ignored) {}
 
-                // DPAD navigation via accessibility
+                // Ask our IME to inject the key (works when a text field is focused)
+                sendKeyToIme(code);
+
+                // DPAD navigation via accessibility (Zank-style)
                 try {
                     int dir = -1;
-                    if (code == KeyEvent.KEYCODE_DPAD_UP) dir = View.FOCUS_UP;
-                    else if (code == KeyEvent.KEYCODE_DPAD_DOWN) dir = View.FOCUS_DOWN;
-                    else if (code == KeyEvent.KEYCODE_DPAD_LEFT) dir = View.FOCUS_LEFT;
-                    else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) dir = View.FOCUS_RIGHT;
+                    if (code == KeyEvent.KEYCODE_DPAD_UP) dir = android.view.View.FOCUS_UP;
+                    else if (code == KeyEvent.KEYCODE_DPAD_DOWN) dir = android.view.View.FOCUS_DOWN;
+                    else if (code == KeyEvent.KEYCODE_DPAD_LEFT) dir = android.view.View.FOCUS_LEFT;
+                    else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) dir = android.view.View.FOCUS_RIGHT;
                     if (dir != -1) {
-                        android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
-                        if (root != null) {
-                            android.view.accessibility.AccessibilityNodeInfo focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
-                            if (focused == null) focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
-                            android.view.accessibility.AccessibilityNodeInfo target = focused != null ? focused.focusSearch(dir) : null;
-                            if (target != null) { target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS); target.recycle(); }
-                            if (focused != null) focused.recycle();
-                            root.recycle();
+                        android.view.accessibility.AccessibilityNodeInfo focused = findFocusedNode();
+                        if (focused == null) focused = findFocusableAny();
+                        if (focused != null) {
+                            android.view.accessibility.AccessibilityNodeInfo next = focused.focusSearch(dir);
+                            if (next != null) {
+                                next.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS);
+                                next.recycle();
+                            }
+                            focused.recycle();
                         }
-                        // also try shell as backup
                         shellKeyEvent(code);
                         return;
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) { Log.w(TAG, "dpad err: " + t.getMessage()); }
 
-                // OK/Enter: click focused node; also handle IME delete/enter
+                // OK/Enter: click focused node + IME enter
                 try {
                     if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
-                        android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
-                        if (root != null) {
-                            android.view.accessibility.AccessibilityNodeInfo focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
-                            if (focused == null) focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
-                            if (focused != null) { focused.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); focused.recycle(); }
-                            root.recycle();
-                        }
-                        // IME enter
-                        ZankInputMethod inst = ZankInputMethod.instance;
-                        if (inst != null && inst.getCurrentInputConnection() != null) {
-                            inst.getCurrentInputConnection().sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
-                            inst.getCurrentInputConnection().sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+                        android.view.accessibility.AccessibilityNodeInfo focused = findFocusedNode();
+                        if (focused != null) {
+                            focused.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                            focused.recycle();
                         }
                         shellKeyEvent(code);
                         return;
                     }
                 } catch (Throwable ignored) {}
 
-                // Delete: IME backspace preferred
-                try {
-                    if (code == KeyEvent.KEYCODE_DEL) {
-                        ZankInputMethod inst = ZankInputMethod.instance;
-                        if (inst != null && inst.getCurrentInputConnection() != null) {
-                            inst.getCurrentInputConnection().deleteSurroundingText(1, 0);
-                            return;
-                        }
-                    }
-                } catch (Throwable ignored) {}
+                // Delete: IME handles it via broadcast; also try shell
+                if (code == KeyEvent.KEYCODE_DEL) {
+                    shellKeyEvent(code);
+                    return;
+                }
 
                 shellKeyEvent(code);
             }
         });
+    }
+
+    private void sendKeyToIme(int code) {
+        try {
+            android.content.Intent i = new android.content.Intent("com.subq.zankkb.KEY");
+            i.setPackage(getPackageName());
+            i.putExtra("code", code);
+            sendBroadcast(i);
+        } catch (Throwable ignored) {}
+    }
+
+    private android.view.accessibility.AccessibilityNodeInfo findFocusedNode() {
+        try {
+            android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) return null;
+            android.view.accessibility.AccessibilityNodeInfo focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
+            if (focused == null) focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
+            if (focused != null) { root.recycle(); return focused; }
+            // traverse like Zank p()
+            java.util.ArrayList<android.view.accessibility.AccessibilityNodeInfo> q = new java.util.ArrayList<android.view.accessibility.AccessibilityNodeInfo>();
+            q.add(root);
+            while (!q.isEmpty()) {
+                android.view.accessibility.AccessibilityNodeInfo n = q.remove(0);
+                int cc = n.getChildCount();
+                for (int k = 0; k < cc; k++) {
+                    try {
+                        android.view.accessibility.AccessibilityNodeInfo c = n.getChild(k);
+                        if (c == null) continue;
+                        if (c.isFocused()) { root.recycle(); return c; }
+                        q.add(c);
+                    } catch (Throwable ignored) {}
+                }
+            }
+            try { root.recycle(); } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private android.view.accessibility.AccessibilityNodeInfo findFocusableAny() {
+        try {
+            android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) return null;
+            java.util.ArrayList<android.view.accessibility.AccessibilityNodeInfo> q = new java.util.ArrayList<android.view.accessibility.AccessibilityNodeInfo>();
+            q.add(root);
+            while (!q.isEmpty()) {
+                android.view.accessibility.AccessibilityNodeInfo n = q.remove(0);
+                int cc = n.getChildCount();
+                for (int k = 0; k < cc; k++) {
+                    try {
+                        android.view.accessibility.AccessibilityNodeInfo c = n.getChild(k);
+                        if (c == null) continue;
+                        if (c.isFocusable() && c.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS)) {
+                            root.recycle();
+                            return c;
+                        }
+                        q.add(c);
+                    } catch (Throwable ignored) {}
+                }
+            }
+            try { root.recycle(); } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {}
+        return null;
     }
 
     private void shellKeyEvent(final int code) {
@@ -567,6 +619,7 @@ public class ZankImeService extends AccessibilityService {
             // commit(s);
         } catch (Throwable t) { Log.w(TAG, "cmd err: " + t.getMessage()); }
     }
+
 
     private String readRawResource(int id) throws IOException {
         InputStream in = getResources().openRawResource(id);

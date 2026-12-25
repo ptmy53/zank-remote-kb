@@ -204,39 +204,79 @@ struct ContentView: View {
     }
 
     var textSheet: some View {
-        NavigationView {
-            VStack(spacing: 16) {
-                Text("Metin Gönder").font(.headline)
-                TextField("Yazılacak metin...", text: $text)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
+        ZStack {
+            Color(red: 0.10, green: 0.11, blue: 0.14).ignoresSafeArea()
+            VStack(spacing: 18) {
+                HStack {
+                    Text("Metin").font(.system(size: 28, weight: .bold)).foregroundColor(.white)
+                    Spacer()
+                    Button(action: { hideKeyboard(); showText = false }) {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 28)).foregroundColor(.gray)
+                    }
+                }
+                .padding(.horizontal)
+
+                TextEditor(text: $text)
+                    .frame(minHeight: 140)
+                    .padding(12)
+                    .scrollContentBackground(.hidden)
+                    .background(Color.white.opacity(0.10))
+                    .foregroundColor(.white)
+                    .font(.system(size: 18))
+                    .cornerRadius(16)
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.15), lineWidth: 1))
                     .padding(.horizontal)
-                    .submitLabel(.send)
-                    .onSubmit { sendText() }
-                HStack(spacing: 12) {
-                    Button("Gönder") { sendText() }.buttonStyle(.borderedProminent)
-                    Button("Yapıştır+Gönder") { pasteAndSend() }.buttonStyle(.bordered)
+
+                VStack(spacing: 12) {
+                    HStack(spacing: 12) {
+                        bigActionBtn("paperplane.fill", "Gönder", color: Color(red:0.22, green:0.52, blue:1.0)) { sendText() }
+                        bigActionBtn("doc.on.clipboard", "Yapıştır+Gönder", color: Color.white.opacity(0.14)) { pasteAndSend() }
+                    }
+                    HStack(spacing: 12) {
+                        bigActionBtn("delete.left.fill", "Sil", color: Color.white.opacity(0.14)) { sendKey("backspace") }
+                        bigActionBtn("return", "Enter", color: Color.white.opacity(0.14)) { sendKey("enter") }
+                    }
                 }
-                HStack(spacing: 12) {
-                    Button("Sil") { sendKey("backspace") }.buttonStyle(.bordered)
-                    Button("Enter") { sendKey("enter") }.buttonStyle(.bordered)
-                }
+                .padding(.horizontal)
+
+                Text(status).font(.footnote).foregroundColor(.gray).padding(.horizontal)
                 Spacer()
-                Text(status).font(.footnote).foregroundColor(.secondary)
             }
-            .padding()
-            .navigationTitle("Metin")
-            .navigationBarItems(trailing: Button("Kapat") { hideKeyboard(); showText = false })
+            .padding(.top, 20)
+        }
+    }
+
+    func bigActionBtn(_ icon: String, _ label: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 20, weight: .semibold))
+                Text(label).font(.system(size: 17, weight: .semibold))
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .background(color)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
         }
     }
 
     var padSheet: some View {
-        NavigationView {
+        ZStack {
+            Color(red: 0.10, green: 0.11, blue: 0.14).ignoresSafeArea()
             VStack(spacing: 16) {
-                Text("Sürükle = imleç hareketi, tek tık = tıklama").font(.footnote).foregroundColor(.secondary)
+                HStack {
+                    Text("Touchpad").font(.system(size: 28, weight: .bold)).foregroundColor(.white)
+                    Spacer()
+                    Button(action: { showPad = false }) {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 28)).foregroundColor(.gray)
+                    }
+                }
+                .padding(.horizontal)
+                Text("Sürükle = imleç hareketi, tek tık = tıklama").font(.footnote).foregroundColor(.gray)
                 ZStack {
-                    RoundedRectangle(cornerRadius: 20).fill(Color.black.opacity(0.08))
-                    RoundedRectangle(cornerRadius: 20).stroke(Color.gray.opacity(0.25), lineWidth: 1)
-                    Image(systemName: "hand.draw").font(.system(size: 44)).foregroundColor(.gray.opacity(0.35))
+                    RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(0.07))
+                    RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.14), lineWidth: 1)
+                    Image(systemName: "hand.draw").font(.system(size: 52)).foregroundColor(.white.opacity(0.15))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -255,11 +295,9 @@ struct ContentView: View {
                     }
                 )
                 .padding(.horizontal)
-                Spacer().frame(height: 8)
+                .padding(.bottom, 16)
             }
-            .padding(.vertical)
-            .navigationTitle("Touchpad")
-            .navigationBarItems(trailing: Button("Kapat") { showPad = false })
+            .padding(.top, 20)
         }
     }
 

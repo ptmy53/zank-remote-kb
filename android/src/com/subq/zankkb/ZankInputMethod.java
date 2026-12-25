@@ -1,6 +1,12 @@
 package com.subq.zankkb;
 
 import android.inputmethodservice.InputMethodService;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.InputConnection;
 import android.widget.Button;
@@ -10,11 +16,48 @@ import android.widget.TextView;
 public class ZankInputMethod extends InputMethodService {
     static volatile ZankInputMethod instance;
     static volatile String pendingText = null;
+    private BroadcastReceiver keyReceiver;
 
     @Override
     public void onCreate() {
         super.onCreate();
         instance = this;
+        keyReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                try {
+                    int code = intent.getIntExtra("code", -1);
+                    if (code < 0) return;
+                    handleRemoteKey(code);
+                } catch (Throwable ignored) {}
+            }
+        };
+        IntentFilter f = new IntentFilter("com.subq.zankkb.KEY");
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(keyReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(keyReceiver, f);
+    }
+
+    void handleRemoteKey(int code) {
+        try {
+            if (code == KeyEvent.KEYCODE_DEL) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) { ic.deleteSurroundingText(1, 0); return; }
+            }
+            if (code == KeyEvent.KEYCODE_ENTER) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) {
+                    ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+                    ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+                    return;
+                }
+            }
+            // For dpad/other keys, try sending via input connection
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) {
+                ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+                ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override
@@ -68,6 +111,7 @@ public class ZankInputMethod extends InputMethodService {
     @Override
     public void onDestroy() {
         if (instance == this) instance = null;
+        try { if (keyReceiver != null) unregisterReceiver(keyReceiver); } catch (Throwable ignored) {}
         super.onDestroy();
     }
 }
