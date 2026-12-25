@@ -381,7 +381,62 @@ public class ZankImeService extends AccessibilityService {
                         if (code == KeyEvent.KEYCODE_VOLUME_MUTE) { am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, android.media.AudioManager.FLAG_SHOW_UI); return; }
                     }
                 } catch (Throwable ignored) {}
-                // DPAD/ENTER/MENU etc: try shell keyevent (works on many TV boxes)
+
+                // DPAD navigation via accessibility
+                try {
+                    int dir = -1;
+                    if (code == KeyEvent.KEYCODE_DPAD_UP) dir = View.FOCUS_UP;
+                    else if (code == KeyEvent.KEYCODE_DPAD_DOWN) dir = View.FOCUS_DOWN;
+                    else if (code == KeyEvent.KEYCODE_DPAD_LEFT) dir = View.FOCUS_LEFT;
+                    else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) dir = View.FOCUS_RIGHT;
+                    if (dir != -1) {
+                        android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+                        if (root != null) {
+                            android.view.accessibility.AccessibilityNodeInfo focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
+                            if (focused == null) focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
+                            android.view.accessibility.AccessibilityNodeInfo target = focused != null ? focused.focusSearch(dir) : null;
+                            if (target != null) { target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS); target.recycle(); }
+                            if (focused != null) focused.recycle();
+                            root.recycle();
+                        }
+                        // also try shell as backup
+                        shellKeyEvent(code);
+                        return;
+                    }
+                } catch (Throwable ignored) {}
+
+                // OK/Enter: click focused node; also handle IME delete/enter
+                try {
+                    if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                        android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
+                        if (root != null) {
+                            android.view.accessibility.AccessibilityNodeInfo focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
+                            if (focused == null) focused = root.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
+                            if (focused != null) { focused.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); focused.recycle(); }
+                            root.recycle();
+                        }
+                        // IME enter
+                        ZankInputMethod inst = ZankInputMethod.instance;
+                        if (inst != null && inst.getCurrentInputConnection() != null) {
+                            inst.getCurrentInputConnection().sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+                            inst.getCurrentInputConnection().sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+                        }
+                        shellKeyEvent(code);
+                        return;
+                    }
+                } catch (Throwable ignored) {}
+
+                // Delete: IME backspace preferred
+                try {
+                    if (code == KeyEvent.KEYCODE_DEL) {
+                        ZankInputMethod inst = ZankInputMethod.instance;
+                        if (inst != null && inst.getCurrentInputConnection() != null) {
+                            inst.getCurrentInputConnection().deleteSurroundingText(1, 0);
+                            return;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+
                 shellKeyEvent(code);
             }
         });
@@ -392,7 +447,8 @@ public class ZankImeService extends AccessibilityService {
             public void run() {
                 try {
                     Process p = Runtime.getRuntime().exec(new String[]{"sh", "-c", "input keyevent " + code});
-                    p.waitFor();
+                    int rc = p.waitFor();
+                    Log.i(TAG, "keyevent " + code + " rc=" + rc);
                 } catch (Throwable t) {
                     Log.w(TAG, "shell keyevent failed: " + t.getMessage());
                 }
