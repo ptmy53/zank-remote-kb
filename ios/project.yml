@@ -1,4 +1,4 @@
-name: ZankKB
+﻿name: ZankKB
 options:
   bundleIdPrefix: com.subq
   deploymentTarget:
@@ -34,3 +34,8 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
+schemes:
+  ZankKB:
+    build:
+      targets:
+        ZankKB: all
