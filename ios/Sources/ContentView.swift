@@ -43,6 +43,11 @@ struct ContentView: View {
     @State private var connected = false
     @State private var showSettings = false
     @State private var lastPoint: CGPoint? = nil
+    @State private var dragMoved = false
+
+    func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
 
     private var baseURL: URL? {
         let h = host.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -69,6 +74,7 @@ struct ContentView: View {
                 }
                 .padding(16)
             }
+            .simultaneousGesture(TapGesture().onEnded { hideKeyboard() })
         }
         .sheet(isPresented: $showSettings) { settingsSheet }
         .onAppear { connect() }
@@ -81,7 +87,7 @@ struct ContentView: View {
                 Text(connected ? "Bağlı: \(host)" : "Bağlı değil").font(.caption).foregroundColor(connected ? .green : .gray)
             }
             Spacer()
-            Button(action: { showSettings = true }) {
+            Button(action: { hideKeyboard(); showSettings = true }) {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 20))
                     .foregroundColor(.white)
@@ -195,27 +201,34 @@ struct ContentView: View {
 
     var touchpadCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack { Text("Touchpad").font(.headline).foregroundColor(.white); Spacer(); Text("Sürükle / tıkla").font(.caption).foregroundColor(.gray) }
+            HStack { Text("Touchpad").font(.headline).foregroundColor(.white); Spacer(); Text("Sürükle: hareket • Tek tık: tıkla").font(.caption).foregroundColor(.gray) }
             ZStack {
                 RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.07))
                 RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.10), lineWidth: 1)
                 Image(systemName: "hand.draw").font(.system(size: 34)).foregroundColor(.white.opacity(0.15))
             }
-            .frame(height: 170)
+            .frame(height: 180)
+            .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { value in
                     if let last = lastPoint {
                         let dx = Int((value.location.x - last.x) * 2)
                         let dy = Int((value.location.y - last.y) * 2)
-                        if dx != 0 || dy != 0 { sendMouse(dx: dx, dy: dy, click: false) }
+                        if abs(dx) > 1 || abs(dy) > 1 {
+                            dragMoved = true
+                            sendMouse(dx: dx, dy: dy, click: false)
+                        }
+                    } else {
+                        dragMoved = false
                     }
                     lastPoint = value.location
                 }
-                .onEnded { _ in lastPoint = nil }
+                .onEnded { _ in
+                    if !dragMoved { sendMouse(dx: 0, dy: 0, click: true) }
+                    lastPoint = nil
+                    dragMoved = false
+                }
             )
-            Button(action: { sendMouse(dx: 0, dy: 0, click: true) }) {
-                Text("Tıkla").bold().foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 12).background(Color.white.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 10))
-            }
         }
         .padding()
         .background(Color.white.opacity(0.06))
@@ -270,7 +283,7 @@ struct ContentView: View {
         }.resume()
     }
 
-    func sendText() {
+    func sendText() { hideKeyboard()
         guard let url = baseURL?.appendingPathComponent("send") else { status = "Önce bağlan"; return }
         var req = URLRequest(url: url); req.httpMethod = "POST"; req.httpBody = text.data(using: .utf8)
         URLSession.shared.dataTask(with: req) { _, _, err in
@@ -284,13 +297,13 @@ struct ContentView: View {
         text = v; sendText()
     }
 
-    func sendKey(_ key: String) {
+    func sendKey(_ key: String) { hideKeyboard()
         guard let url = baseURL?.appendingPathComponent("key") else { status = "Önce bağlan"; return }
         var req = URLRequest(url: url); req.httpMethod = "POST"; req.httpBody = key.data(using: .utf8)
         URLSession.shared.dataTask(with: req) { _, _, _ in DispatchQueue.main.async { status = "Tuş: \(key)" } }.resume()
     }
 
-    func sendMouse(dx: Int, dy: Int, click: Bool) {
+    func sendMouse(dx: Int, dy: Int, click: Bool) { if click { hideKeyboard() }
         guard let base = baseURL else { return }
         var comps = URLComponents(url: base.appendingPathComponent("mouse"), resolvingAgainstBaseURL: false)
         comps?.queryItems = [URLQueryItem(name: "dx", value: String(dx)), URLQueryItem(name: "dy", value: String(dy)), URLQueryItem(name: "click", value: click ? "1" : "0")]

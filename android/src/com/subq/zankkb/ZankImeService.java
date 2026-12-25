@@ -308,10 +308,47 @@ public class ZankImeService extends AccessibilityService {
                     Log.w(TAG, "commit failed: " + t.getMessage());
                 }
                 if (!ok) {
+                    ok = pasteFallback(text);
+                }
+                if (!ok) {
+                    try {
+                        ZankInputMethod.pendingText = text;
+                        ZankInputMethod inst = ZankInputMethod.instance;
+                        if (inst != null) {
+                            final ZankInputMethod im = inst;
+                            im.flushPending();
+                            ok = true;
+                            Log.i(TAG, "IME commit queued/done");
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                if (!ok) {
                     shellInputText(text);
                 }
             }
         });
+    }
+
+    private boolean pasteFallback(String text) {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null) return false;
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("zankkb", text));
+            android.view.accessibility.AccessibilityNodeInfo node = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
+            if (node == null) return false;
+            android.view.accessibility.AccessibilityNodeInfo target = node;
+            if (node.getChildCount() > 0) {
+                android.view.accessibility.AccessibilityNodeInfo child = node.getChild(0);
+                if (child != null) target = child;
+            }
+            boolean ok = target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_PASTE);
+            Log.i(TAG, "paste fallback ok=" + ok);
+            try { if (target != node) target.recycle(); node.recycle(); } catch (Throwable ignored) {}
+            return ok;
+        } catch (Throwable t) {
+            Log.w(TAG, "paste fallback failed: " + t.getMessage());
+            return false;
+        }
     }
 
     private void shellInputText(final String text) {
