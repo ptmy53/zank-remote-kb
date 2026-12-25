@@ -12,30 +12,16 @@ final class DiscoveryModel: NSObject, ObservableObject, NetServiceBrowserDelegat
     @Published var scanning = false
     private let browser = NetServiceBrowser()
     private var services: [NetService] = []
-
-    override init() {
-        super.init()
-        browser.delegate = self
-    }
-
+    override init() { super.init(); browser.delegate = self }
     func scan() {
-        devices.removeAll()
-        services.removeAll()
-        scanning = true
+        devices.removeAll(); services.removeAll(); scanning = true
         browser.stop()
         browser.searchForServices(ofType: "_zankkb._tcp.", inDomain: "local.")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-            self?.browser.stop()
-            self?.scanning = false
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.browser.stop(); self?.scanning = false }
     }
-
     func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
-        services.append(service)
-        service.delegate = self
-        service.resolve(withTimeout: 5)
+        services.append(service); service.delegate = self; service.resolve(withTimeout: 5)
     }
-
     func netServiceDidResolveAddress(_ sender: NetService) {
         guard let host = sender.hostName else { return }
         let clean = host.hasSuffix(".") ? String(host.dropLast()) : host
@@ -46,16 +32,16 @@ final class DiscoveryModel: NSObject, ObservableObject, NetServiceBrowserDelegat
             }
         }
     }
-
     func netService(_ sender: NetService, didNotResolve errorDict: [String : NSNumber]) {}
 }
 
 struct ContentView: View {
-    @AppStorage("boxHost") private var host: String = ""
+    @AppStorage("boxHost") private var host: String = "192.168.1.7"
     @StateObject private var discovery = DiscoveryModel()
     @State private var text: String = ""
-    @State private var status: String = "Bağlı değil"
+    @State private var status: String = "Hazır"
     @State private var connected = false
+    @State private var showSettings = false
     @State private var lastPoint: CGPoint? = nil
 
     private var baseURL: URL? {
@@ -66,119 +52,156 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationView {
+        ZStack {
+            Color(red: 0.10, green: 0.11, blue: 0.14).ignoresSafeArea()
             ScrollView {
-                VStack(spacing: 16) {
-                    connectCard
-                    if connected { remoteCard; textCard; mouseCard }
-                    Text(status).font(.footnote).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 18) {
+                    header
+                    dpad
+                    controlsRow
+                    textCard
+                    touchpadCard
+                    Text(status)
+                        .font(.footnote)
+                        .foregroundColor(connected ? .green : .orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
                 }
-                .padding()
-            }
-            .background(Color(UIColor.systemGroupedBackground))
-            .navigationTitle("Zank KB")
-        }
-        .navigationViewStyle(StackNavigationViewStyle())
-    }
-
-    var connectCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Cihaz Bağlantısı").font(.headline)
-            HStack {
-                TextField("Box IP (örn. 192.168.1.7)", text: $host)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                    .keyboardType(.numbersAndPunctuation)
-                    .autocapitalization(.none)
-                    .disableAutocorrection(true)
-                Button(action: connect) {
-                    Text(connected ? "Yeniden Bağlan" : "Bağlan")
-                        .bold()
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            HStack {
-                Button(discovery.scanning ? "Taranıyor..." : "Cihazları Tara") { discovery.scan() }
-                    .buttonStyle(.bordered)
-                    .disabled(discovery.scanning)
-                if connected {
-                    Label("Bağlandı", systemImage: "checkmark.circle.fill").foregroundColor(.green)
-                }
-            }
-            if !discovery.devices.isEmpty {
-                Text("Bulunan cihazlar:").font(.caption).foregroundColor(.secondary)
-                ForEach(discovery.devices) { d in
-                    Button(action: { host = d.host; connect() }) {
-                        HStack {
-                            Image(systemName: "tv")
-                            VStack(alignment: .leading) {
-                                Text(d.name).font(.subheadline)
-                                Text(d.host).font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Text("Bağlan").font(.caption)
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                }
+                .padding(16)
             }
         }
-        .padding()
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(UIColor.secondarySystemGroupedBackground)))
+        .sheet(isPresented: $showSettings) { settingsSheet }
+        .onAppear { connect() }
     }
 
-    var remoteCard: some View {
+    var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Zank KB").font(.title2).bold().foregroundColor(.white)
+                Text(connected ? "Bağlı: \(host)" : "Bağlı değil").font(.caption).foregroundColor(connected ? .green : .gray)
+            }
+            Spacer()
+            Button(action: { showSettings = true }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 20))
+                    .foregroundColor(.white)
+                    .padding(10)
+                    .background(Color.white.opacity(0.12))
+                    .clipShape(Circle())
+            }
+        }
+    }
+
+    var dpad: some View {
+        VStack(spacing: 14) {
+            HStack { Spacer(); padBtn("chevron.up", key: "up") ; Spacer() }
+            HStack(spacing: 22) {
+                padBtn("chevron.left", key: "left")
+                Button(action: { sendKey("ok") }) {
+                    Text("OK")
+                        .font(.title3).bold()
+                        .foregroundColor(.white)
+                        .frame(width: 84, height: 84)
+                        .background(
+                            LinearGradient(colors: [Color(red:0.22, green:0.52, blue:1.0), Color(red:0.12, green:0.32, blue:0.85)], startPoint: .top, endPoint: .bottom)
+                        )
+                        .clipShape(Circle())
+                        .shadow(color: Color.blue.opacity(0.5), radius: 8, x: 0, y: 4)
+                }
+                padBtn("chevron.right", key: "right")
+            }
+            HStack { Spacer(); padBtn("chevron.down", key: "down"); Spacer() }
+        }
+        .padding(.vertical, 10)
+    }
+
+    func padBtn(_ system: String, key: String) -> some View {
+        Button(action: { sendKey(key) }) {
+            Image(systemName: system)
+                .font(.system(size: 26, weight: .bold))
+                .foregroundColor(.white)
+                .frame(width: 72, height: 72)
+                .background(Color.white.opacity(0.10))
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+        }
+    }
+
+    var controlsRow: some View {
         VStack(spacing: 12) {
-            Text("Kumanda").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 12) {
-                remoteButton("Geri", icon: "arrow.backward") { sendKey("back") }
-                remoteButton("Home", icon: "house") { sendKey("home") }
-                remoteButton("Menü", icon: "line.3.horizontal") { sendKey("menu") }
-            }
-            VStack(spacing: 8) {
-                remoteButton("▲", icon: nil, big: true) { sendKey("up") }
-                HStack(spacing: 16) {
-                    remoteButton("◀", icon: nil, big: true) { sendKey("left") }
-                    remoteButton("OK", icon: nil, big: true, prominent: true) { sendKey("ok") }
-                    remoteButton("▶", icon: nil, big: true) { sendKey("right") }
-                }
-                remoteButton("▼", icon: nil, big: true) { sendKey("down") }
+                actionBtn("arrow.uturn.backward", label: "Geri", key: "back")
+                actionBtn("house.fill", label: "Home", key: "home")
+                actionBtn("line.3.horizontal", label: "Menü", key: "menu")
             }
             HStack(spacing: 12) {
-                remoteButton("Ses -", icon: "speaker.minus") { sendKey("volume_down") }
-                remoteButton("Sessiz", icon: "speaker.slash") { sendKey("mute") }
-                remoteButton("Ses +", icon: "speaker.plus") { sendKey("volume_up") }
+                actionBtn("speaker.minus.fill", label: "Ses -", key: "volume_down")
+                actionBtn("speaker.slash.fill", label: "Sessiz", key: "mute")
+                actionBtn("speaker.plus.fill", label: "Ses +", key: "volume_up")
             }
         }
-        .padding()
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(UIColor.secondarySystemGroupedBackground)))
+    }
+
+    func actionBtn(_ system: String, label: String, key: String) -> some View {
+        Button(action: { sendKey(key) }) {
+            VStack(spacing: 6) {
+                Image(systemName: system).font(.system(size: 20, weight: .semibold))
+                Text(label).font(.caption2)
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Color.white.opacity(0.10))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.12), lineWidth: 1))
+        }
     }
 
     var textCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Metin Gönder").font(.headline)
-            TextField("Yaz...", text: $text).textFieldStyle(RoundedBorderTextFieldStyle())
+            Text("Metin").font(.headline).foregroundColor(.white)
             HStack {
-                Button("Gönder") { sendText() }.buttonStyle(.borderedProminent)
-                Button("Kopyala") { UIPasteboard.general.string = text; status = "Kopyalandı" }.buttonStyle(.bordered)
-                Button("Yapıştır+Gönder") { pasteAndSend() }.buttonStyle(.bordered)
+                TextField("Yaz...", text: $text)
+                    .padding(12)
+                    .background(Color.white.opacity(0.10))
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
+                Button(action: sendText) {
+                    Image(systemName: "paperplane.fill").foregroundColor(.white).padding(12).background(Color.blue).clipShape(Circle())
+                }
             }
-            HStack {
-                Button("Sil") { sendKey("backspace") }.buttonStyle(.bordered)
-                Button("Enter") { sendKey("enter") }.buttonStyle(.bordered)
+            HStack(spacing: 10) {
+                smallBtn("doc.on.doc", "Kopyala") { UIPasteboard.general.string = text; status = "Kopyalandı" }
+                smallBtn("doc.on.clipboard", "Yapıştır") { pasteAndSend() }
+                smallBtn("delete.left", "Sil") { sendKey("backspace") }
+                smallBtn("return", "Enter") { sendKey("enter") }
             }
         }
         .padding()
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(UIColor.secondarySystemGroupedBackground)))
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 
-    var mouseCard: some View {
+    func smallBtn(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) { Image(systemName: icon); Text(label).font(.caption2) }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Color.white.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    var touchpadCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Fare / Touchpad").font(.headline)
+            HStack { Text("Touchpad").font(.headline).foregroundColor(.white); Spacer(); Text("Sürükle / tıkla").font(.caption).foregroundColor(.gray) }
             ZStack {
-                RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.15))
-                Text("Sürükle = imleç hareketi").foregroundColor(.secondary)
+                RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.07))
+                RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.10), lineWidth: 1)
+                Image(systemName: "hand.draw").font(.system(size: 34)).foregroundColor(.white.opacity(0.15))
             }
-            .frame(height: 180)
+            .frame(height: 170)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { value in
                     if let last = lastPoint {
@@ -190,35 +213,58 @@ struct ContentView: View {
                 }
                 .onEnded { _ in lastPoint = nil }
             )
-            Button("Tıkla") { sendMouse(dx: 0, dy: 0, click: true) }.buttonStyle(.borderedProminent)
+            Button(action: { sendMouse(dx: 0, dy: 0, click: true) }) {
+                Text("Tıkla").bold().foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 12).background(Color.white.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius: 10))
+            }
         }
         .padding()
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(UIColor.secondarySystemGroupedBackground)))
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 
-    func remoteButton(_ title: String, icon: String?, big: Bool = false, prominent: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon = icon { Image(systemName: icon) }
-                if big { Text(title).bold() } else { Text(title) }
+    var settingsSheet: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("Box bağlantısı")) {
+                    TextField("IP (örn. 192.168.1.7)", text: $host)
+                        .keyboardType(.numbersAndPunctuation)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                    HStack {
+                        Button("Bağlan") { connect() }
+                        Spacer()
+                        Text(connected ? "Bağlı" : "Bağlı değil").foregroundColor(connected ? .green : .secondary)
+                    }
+                    Button(discovery.scanning ? "Taranıyor..." : "Cihazları Tara") { discovery.scan() }
+                        .disabled(discovery.scanning)
+                }
+                if !discovery.devices.isEmpty {
+                    Section(header: Text("Bulunan cihazlar")) {
+                        ForEach(discovery.devices) { d in
+                            Button(action: { host = d.host; connect() }) {
+                                HStack { VStack(alignment: .leading) { Text(d.name); Text(d.host).font(.caption).foregroundColor(.secondary) }; Spacer(); Image(systemName: "chevron.right") }
+                            }
+                        }
+                    }
+                }
+                Section(header: Text("Bilgi")) {
+                    Text("Aynı Wi-Fi ağında olun. Box'ta Zank KB erişilebilirlik servisi açık olmalı.").font(.footnote)
+                }
             }
-            .frame(minWidth: big ? 64 : nil, minHeight: big ? 44 : nil)
-            .frame(maxWidth: big ? nil : .infinity)
+            .navigationTitle("Ayarlar")
+            .navigationBarItems(trailing: Button("Kapat") { showSettings = false })
         }
-        .buttonStyle(.borderedProminent)
-        .tint(prominent ? .blue : .gray)
     }
 
     func connect() {
-        guard let url = baseURL?.appendingPathComponent("health") else { status = "Geçersiz IP"; return }
+        guard let url = baseURL?.appendingPathComponent("health") else { status = "Geçersiz IP"; connected = false; return }
         status = "Bağlanıyor..."
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 3
-        URLSession.shared.dataTask(with: req) { data, resp, err in
+        var req = URLRequest(url: url); req.timeoutInterval = 3
+        URLSession.shared.dataTask(with: req) { _, resp, err in
             DispatchQueue.main.async {
-                if let err = err { status = "Bağlantı hatası: \(err.localizedDescription)"; connected = false; return }
+                if let err = err { status = "Bağlanamadı: \(err.localizedDescription)"; connected = false; return }
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                if code == 200 { status = "Bağlandı: \(host)"; connected = true }
+                if code == 200 { status = "Bağlandı"; connected = true; showSettings = false }
                 else { status = "Yanıt: \(code)"; connected = false }
             }
         }.resume()
@@ -235,7 +281,7 @@ struct ContentView: View {
     func pasteAndSend() {
         let v = UIPasteboard.general.string ?? ""
         if v.isEmpty { status = "Pano boş"; return }
-        text = v; sendText(); status = "Yapıştırıldı/gönderildi"
+        text = v; sendText()
     }
 
     func sendKey(_ key: String) {

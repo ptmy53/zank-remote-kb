@@ -47,6 +47,9 @@ public class ZankImeService extends AccessibilityService {
     private int cursorY = 300;
     private android.net.nsd.NsdManager nsdManager;
     private android.net.nsd.NsdManager.RegistrationListener nsdListener;
+    private final Runnable hideCursorRunnable = new Runnable() {
+        public void run() { if (cursor != null) cursor.setVisibility(View.GONE); }
+    };
 
     @Override
     public void onServiceConnected() {
@@ -155,9 +158,29 @@ public class ZankImeService extends AccessibilityService {
                 if (cursor != null || wm != null) return;
                 try {
                     wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-                    View v = new View(ZankImeService.this);
-                    v.setBackgroundColor(Color.argb(220, 255, 64, 64));
-                    int size = (int) (24 * getResources().getDisplayMetrics().density);
+                    final int size = (int) (28 * getResources().getDisplayMetrics().density);
+                    android.widget.ImageView v = new android.widget.ImageView(ZankImeService.this);
+                    android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas cv = new android.graphics.Canvas(bm);
+                    android.graphics.Paint p = new android.graphics.Paint();
+                    p.setAntiAlias(true);
+                    p.setStyle(android.graphics.Paint.Style.FILL);
+                    p.setColor(Color.WHITE);
+                    android.graphics.Path path = new android.graphics.Path();
+                    path.moveTo(size*0.15f, size*0.05f);
+                    path.lineTo(size*0.15f, size*0.85f);
+                    path.lineTo(size*0.38f, size*0.62f);
+                    path.lineTo(size*0.58f, size*0.95f);
+                    path.lineTo(size*0.72f, size*0.88f);
+                    path.lineTo(size*0.52f, size*0.56f);
+                    path.lineTo(size*0.82f, size*0.56f);
+                    path.close();
+                    cv.drawPath(path, p);
+                    p.setStyle(android.graphics.Paint.Style.STROKE);
+                    p.setStrokeWidth(Math.max(2f, size*0.05f));
+                    p.setColor(Color.BLACK);
+                    cv.drawPath(path, p);
+                    v.setImageBitmap(bm);
                     int type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
                     WindowManager.LayoutParams lp = new WindowManager.LayoutParams(size, size, type,
                             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -170,6 +193,7 @@ public class ZankImeService extends AccessibilityService {
                     wm.addView(v, lp);
                     cursor = v;
                     cursorLp = lp;
+                    cursor.setVisibility(View.GONE);
                 } catch (Throwable t) {
                     Log.w(TAG, "cursor overlay failed: " + t.getMessage());
                 }
@@ -217,6 +241,13 @@ public class ZankImeService extends AccessibilityService {
         nsdManager = null;
     }
 
+    private void showCursor() {
+        if (cursor == null) return;
+        cursor.setVisibility(View.VISIBLE);
+        main.removeCallbacks(hideCursorRunnable);
+        main.postDelayed(hideCursorRunnable, 10000);
+    }
+
     private void moveCursor(final int dx, final int dy) {
         main.post(new Runnable() {
             public void run() {
@@ -229,6 +260,7 @@ public class ZankImeService extends AccessibilityService {
                     cursorLp.y = cursorY;
                     try { wm.updateViewLayout(cursor, cursorLp); } catch (Throwable ignored) {}
                 }
+                showCursor();
             }
         });
     }
@@ -236,10 +268,13 @@ public class ZankImeService extends AccessibilityService {
     private void clickCursor() {
         main.post(new Runnable() {
             public void run() {
+                showCursor();
                 if (Build.VERSION.SDK_INT < 24) return;
                 Path path = new Path();
-                path.moveTo(cursorX + 10, cursorY + 10);
-                GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 50);
+                float x = cursorX + 10;
+                float y = cursorY + 10;
+                path.moveTo(x, y);
+                GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, 80);
                 GestureDescription gd = new GestureDescription.Builder().addStroke(stroke).build();
                 dispatchGesture(gd, null, null);
             }
@@ -252,48 +287,80 @@ public class ZankImeService extends AccessibilityService {
         }
         main.post(new Runnable() {
             public void run() {
+                boolean ok = false;
                 try {
                     android.view.accessibility.AccessibilityNodeInfo node = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
-                    if (node == null) {
+                    if (node != null) {
+                        android.view.accessibility.AccessibilityNodeInfo target = node;
+                        if (node.getChildCount() > 0) {
+                            android.view.accessibility.AccessibilityNodeInfo child = node.getChild(0);
+                            if (child != null) target = child;
+                        }
+                        android.os.Bundle b = new android.os.Bundle();
+                        b.putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+                        ok = target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+                        Log.i(TAG, "setText ok=" + ok + " len=" + text.length());
+                        try { if (target != node) target.recycle(); node.recycle(); } catch (Throwable ignored) {}
+                    } else {
                         Log.w(TAG, "No focused input node");
-                        return;
                     }
-                    if (node.getChildCount() > 0) {
-                        android.view.accessibility.AccessibilityNodeInfo child = node.getChild(0);
-                        if (child != null) node = child;
-                    }
-                    android.os.Bundle b = new android.os.Bundle();
-                    b.putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-                    boolean ok = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, b);
-                    Log.i(TAG, "setText ok=" + ok + " len=" + text.length());
                 } catch (Throwable t) {
                     Log.w(TAG, "commit failed: " + t.getMessage());
+                }
+                if (!ok) {
+                    shellInputText(text);
                 }
             }
         });
     }
 
+    private void shellInputText(final String text) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    // Fallback for shells that support it (ASCII-safe). Spaces as %s.
+                    String safe = text.replace(" ", "%s").replace("'", "").replace("\"", "");
+                    Process p = Runtime.getRuntime().exec(new String[]{"sh", "-c", "input text '" + safe + "'"});
+                    p.waitFor();
+                } catch (Throwable t) {
+                    Log.w(TAG, "shell input text failed: " + t.getMessage());
+                }
+            }
+        }).start();
+    }
+
     private void sendKey(final int code) {
         main.post(new Runnable() {
             public void run() {
-                // no InputConnection in AccessibilityService; simulate via global action when possible
-                // but for keys use dispatchGesture is not right; use performGlobalAction for back/home
                 try {
                     if (code == KeyEvent.KEYCODE_BACK) { performGlobalAction(GLOBAL_ACTION_BACK); return; }
                     if (code == KeyEvent.KEYCODE_HOME) { performGlobalAction(GLOBAL_ACTION_HOME); return; }
                 } catch (Throwable ignored) {}
-                // For DPAD/enter we can inject key events via shell is not possible; best effort: do nothing special
-                // But many TV boxes will handle these via focus. For volume keys:
                 try {
                     android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
                     if (am != null) {
                         if (code == KeyEvent.KEYCODE_VOLUME_UP) { am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI); return; }
                         if (code == KeyEvent.KEYCODE_VOLUME_DOWN) { am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI); return; }
+                        if (code == KeyEvent.KEYCODE_VOLUME_MUTE) { am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, android.media.AudioManager.FLAG_SHOW_UI); return; }
                     }
                 } catch (Throwable ignored) {}
-                // fallback: try to send via input connection if available (won't be in AccessibilityService) - skip
+                // DPAD/ENTER/MENU etc: try shell keyevent (works on many TV boxes)
+                shellKeyEvent(code);
             }
         });
+    }
+
+    private void shellKeyEvent(final int code) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Process p = Runtime.getRuntime().exec(new String[]{"sh", "-c", "input keyevent " + code});
+                    p.waitFor();
+                } catch (Throwable t) {
+                    Log.w(TAG, "shell keyevent failed: " + t.getMessage());
+                }
+            }
+        }).start();
     }
 
     private void startZankTcpAccept(final ServerSocket server) {
