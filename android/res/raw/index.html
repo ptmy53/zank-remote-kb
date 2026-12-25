@@ -1,29 +1,73 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="tr">
 <head>
-<meta charset="utf-8">
-<title>Zank KB</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Zank KB</title>
+  <style>
+    body{font-family:system-ui,sans-serif;margin:16px;background:#111;color:#eee}
+    input,button{font-size:18px;padding:10px;margin:4px}
+    input{width:100%;max-width:520px;box-sizing:border-box}
+    .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+    #pad{width:280px;height:180px;background:#333;border:1px solid #666;touch-action:none;user-select:none}
+    #log{white-space:pre-wrap;color:#9c9}
+  </style>
 </head>
 <body>
-<h1>Zank KB</h1>
-<p>Yazacaksan metni yukarıya yaz ve Gönder'a bas.</p>
-<input id="text" type="text" size="60" placeholder="Metin buraya">
-<button id="send">Gönder</button>
-<pre id="out"></pre>
+  <h2>Zank KB</h2>
+  <p>Yaz ve Gönder. (Box'ta erişilebilirlik servisi açık olmalı.)</p>
+  <input id="t" type="text" placeholder="Metin yaz..." autocomplete="off">
+  <div class="row">
+    <button onclick="sendText()">Gönder</button>
+    <button onclick="copyText()">Kopyala</button>
+    <button onclick="pasteText()">Yapıştır</button>
+    <button onclick="key('backspace')">Sil</button>
+    <button onclick="key('enter')">Enter</button>
+  </div>
+  <div class="row">
+    <button onclick="key('back')">Geri</button>
+    <button onclick="key('home')">Home</button>
+    <button onclick="key('menu')">Menü</button>
+    <button onclick="key('ok')">OK</button>
+  </div>
+  <div class="row">
+    <button onclick="key('up')">▲</button>
+    <button onclick="key('down')">▼</button>
+    <button onclick="key('left')">◀</button>
+    <button onclick="key('right')">▶</button>
+  </div>
+  <div class="row">
+    <button onclick="key('volume_down')">Ses -</button>
+    <button onclick="key('volume_up')">Ses +</button>
+  </div>
+  <h3>Fare</h3>
+  <div id="pad"></div>
+  <div class="row"><button onclick="mouseClick()">Tıkla</button></div>
+  <div id="log"></div>
 <script>
-var t = document.getElementById('text');
-var s = document.getElementById('send');
-var o = document.getElementById('out');
-s.addEventListener('click', function () {
-  var v = t.value;
-  fetch('/send', { method: 'POST', body: v })
-    .then(function (r) { return r.text(); })
-    .then(function (msg) { o.textContent = 'Gönderildi: ' + msg; })
-    .catch(function (e) { o.textContent = 'Hata: ' + e; });
-});
-t.addEventListener('keydown', function (e) {
-  if (e.key === 'Enter') { s.click(); }
-});
+const t=document.getElementById('t');
+const log=document.getElementById('log');
+function say(m){log.textContent=m;}
+async function sendText(){
+  const v=t.value;
+  try{await fetch('/send',{method:'POST',body:v}); say('Gönderildi: '+v);}catch(e){say('Hata: '+e);}
+}
+function copyText(){
+  navigator.clipboard.writeText(t.value).then(()=>say('Kopyalandı')).catch(()=>{document.execCommand('copy');say('Kopyalandı');});
+}
+async function pasteText(){
+  try{const v=await navigator.clipboard.readText(); t.value=v; await fetch('/send',{method:'POST',body:v}); say('Yapıştırıldı/gönderildi');}
+  catch(e){say('Pano okunamadı; elle yapıştırıp Gönder kullan.');}
+}
+async function key(k){try{await fetch('/key',{method:'POST',body:k}); say('Tuş: '+k);}catch(e){say('Hata: '+e);}}
+async function mouse(dx,dy,click){try{await fetch('/mouse?dx='+dx+'&dy='+dy+'&click='+(click?1:0));}catch(e){}}
+function mouseClick(){mouse(0,0,true); say('Tık');}
+const pad=document.getElementById('pad');
+let lx=null,ly=null;
+pad.addEventListener('pointerdown',e=>{lx=e.clientX;ly=e.clientY;pad.setPointerCapture(e.pointerId);});
+pad.addEventListener('pointermove',e=>{if(lx==null) return; const dx=Math.round(e.clientX-lx); const dy=Math.round(e.clientY-ly); if(dx||dy){mouse(dx*2,dy*2,false); lx=e.clientX; ly=e.clientY;}});
+pad.addEventListener('pointerup',e=>{lx=null;ly=null;});
+pad.addEventListener('pointercancel',e=>{lx=null;ly=null;});
 </script>
 </body>
 </html>

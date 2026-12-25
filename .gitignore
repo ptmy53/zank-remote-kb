@@ -8,3 +8,9 @@ android/patch1.ps1
 # iOS
 *.ipa
 *.dSYM
+
+# build
+android/build/
+ios/build/
+ios/ZankKB.xcodeproj/
+
