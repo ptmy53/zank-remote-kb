@@ -86,9 +86,9 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Latest build
-          prerelease: true
+          tag_name: v${{ github.run_number }}
+          name: Zank KB v${{ github.run_number }}
+          prerelease: false
           make_latest: true
           files: |
             dist/zank-kb.apk

@@ -1,51 +1,51 @@
-# Zank Remote Typing Bridge
+﻿# Zank Remote Typing Bridge
 
-Android box (alıcı) + iPhone (gönderen) için basit yazı/tuş/fare köprüsü.
+Android box (alÄ±cÄ±) + iPhone (gÃ¶nderen) iÃ§in basit yazÄ±/tuÅŸ/fare kÃ¶prÃ¼sÃ¼.
 
-## İndirme (hazır derlemeler)
+## Ä°ndirme (hazÄ±r derlemeler)
 
-GitHub Actions her `main` push'unda derler ve çıktıları "Latest build" release'ine koyar:
+GitHub Actions her `main` push'unda derler ve Ã§Ä±ktÄ±larÄ± "Latest build" release'ine koyar:
 
-- **Android APK:** https://github.com/ptmy53/zank-remote-kb/releases/download/latest/zank-kb.apk
-- **iOS IPA (imzasız, TrollStore için):** https://github.com/ptmy53/zank-remote-kb/releases/download/latest/ZankKB.ipa
+- **Android APK:** https://github.com/ptmy53/zank-remote-kb/releases/latest/download/zank-kb.apk
+- **iOS IPA (imzasÄ±z, TrollStore iÃ§in):** https://github.com/ptmy53/zank-remote-kb/releases/latest/download/ZankKB.ipa
 
-> Not: IPA imzasızdır; TrollStore ile kurulabilir. Normal App Store/AltStore imzalama akışı için ayrıca imza gerekir.
+> Not: IPA imzasÄ±zdÄ±r; TrollStore ile kurulabilir. Normal App Store/AltStore imzalama akÄ±ÅŸÄ± iÃ§in ayrÄ±ca imza gerekir.
 
-## Nasıl çalışır
+## NasÄ±l Ã§alÄ±ÅŸÄ±r
 
-### Android (alıcı / box)
-- `android/` küçük bir Android **Erişilebilirlik Servisi** içerir.
-- Servis box üzerinde `:8765` HTTP sunucusu açar.
-- Uçlar:
-  - `POST /send` body = yazılacak metin (odaklı alana `ACTION_SET_TEXT` ile yazar)
+### Android (alÄ±cÄ± / box)
+- `android/` kÃ¼Ã§Ã¼k bir Android **EriÅŸilebilirlik Servisi** iÃ§erir.
+- Servis box Ã¼zerinde `:8765` HTTP sunucusu aÃ§ar.
+- UÃ§lar:
+  - `POST /send` body = yazÄ±lacak metin (odaklÄ± alana `ACTION_SET_TEXT` ile yazar)
   - `POST /key` body = `enter|backspace|tab|back|home|menu|ok|up|down|left|right|volume_up|volume_down`
-  - `GET /mouse?dx=&dy=&click=1` fare imleci hareket/tıklama (erişilebilirlik overlay + gesture)
+  - `GET /mouse?dx=&dy=&click=1` fare imleci hareket/tÄ±klama (eriÅŸilebilirlik overlay + gesture)
 
 Kurulum:
-1. APK'yı box'a kur.
-2. Ayarlar > Erişilebilirlik > **Zank KB** servisini aç.
-3. Box ve iPhone aynı Wi-Fi'de olsun.
-4. iPhone'dan `http://<BOX-IP>:8765/` adresini aç (web arayüzü) ya da iOS uygulamasını kullan.
+1. APK'yÄ± box'a kur.
+2. Ayarlar > EriÅŸilebilirlik > **Zank KB** servisini aÃ§.
+3. Box ve iPhone aynÄ± Wi-Fi'de olsun.
+4. iPhone'dan `http://<BOX-IP>:8765/` adresini aÃ§ (web arayÃ¼zÃ¼) ya da iOS uygulamasÄ±nÄ± kullan.
 
-### iPhone (gönderen)
-- `ios/` SwiftUI uygulaması: host/IP alanı, metin gönder, kopyala/yapıştır, tuşlar ve touchpad fare.
-- Uygulama içindeki IP'yi box IP'siyle değiştir.
+### iPhone (gÃ¶nderen)
+- `ios/` SwiftUI uygulamasÄ±: host/IP alanÄ±, metin gÃ¶nder, kopyala/yapÄ±ÅŸtÄ±r, tuÅŸlar ve touchpad fare.
+- Uygulama iÃ§indeki IP'yi box IP'siyle deÄŸiÅŸtir.
 
 ## Kaynak
 
-- `android/` — Android kaynakları (Manifest, kaynaklar, Java)
-- `ios/` — SwiftUI kaynakları + `project.yml` (xcodegen)
-- `.github/workflows/build.yml` — GitHub Actions: APK + IPA üretir ve release'e yükler
+- `android/` â€” Android kaynaklarÄ± (Manifest, kaynaklar, Java)
+- `ios/` â€” SwiftUI kaynaklarÄ± + `project.yml` (xcodegen)
+- `.github/workflows/build.yml` â€” GitHub Actions: APK + IPA Ã¼retir ve release'e yÃ¼kler
 
 ## Yerel derleme (Android)
 
 ```bash
 # Android SDK + build-tools 35.0.0 + platform android-35 + JDK 17 gerekir
 ANDROID_SDK_ROOT=... ./android/build.sh
-# çıktı: android/build/zank-kb.apk
+# Ã§Ä±ktÄ±: android/build/zank-kb.apk
 ```
 
-## Notlar / sınırlar
-- Metin yazma, odaklı alanın `ACTION_SET_TEXT` desteklemesine bağlıdır (Zank Remote ile aynı temel mekanizma). WebView/özel inputlarda Android tarafı sınırlayabilir.
-- Fare imleci basit bir overlay+gesture yaklaşımıdır; her uygulamada kusursuz olmayabilir.
-- Ses/kanal tuşları `VOLUME_UP/DOWN` olarak eşlenmiştir; cihazınıza göre farklılık gösterebilir.
+## Notlar / sÄ±nÄ±rlar
+- Metin yazma, odaklÄ± alanÄ±n `ACTION_SET_TEXT` desteklemesine baÄŸlÄ±dÄ±r (Zank Remote ile aynÄ± temel mekanizma). WebView/Ã¶zel inputlarda Android tarafÄ± sÄ±nÄ±rlayabilir.
+- Fare imleci basit bir overlay+gesture yaklaÅŸÄ±mÄ±dÄ±r; her uygulamada kusursuz olmayabilir.
+- Ses/kanal tuÅŸlarÄ± `VOLUME_UP/DOWN` olarak eÅŸlenmiÅŸtir; cihazÄ±nÄ±za gÃ¶re farklÄ±lÄ±k gÃ¶sterebilir.
