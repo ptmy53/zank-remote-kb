@@ -35,7 +35,7 @@ struct ContentView: View {
     @AppStorage("boxHost") private var host: String = "192.168.1.7"
     @StateObject private var discovery = DiscoveryModel()
     @State private var text: String = ""
-    @State private var status: String = "Hazır"
+    @State private var status: String = "HazÃ„Â±r"
     @State private var connected = false
     @State private var showSettings = false
     @State private var showText = false
@@ -78,7 +78,7 @@ struct ContentView: View {
                 Text("Zank KB").font(.system(size: 28, weight: .bold)).foregroundColor(.white)
                 HStack(spacing: 6) {
                     Circle().fill(connected ? Color.green : Color.orange).frame(width: 8, height: 8)
-                    Text(connected ? host : "Bağlı değil").font(.caption).foregroundColor(.gray)
+                    Text(connected ? host : "BaÃ„Å¸lÃ„Â± deÃ„Å¸il").font(.caption).foregroundColor(.gray)
                 }
             }
             Spacer()
@@ -126,7 +126,7 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 actionBtn("arrow.uturn.backward", "Geri") { sendKey("back") }
                 actionBtn("gearshape", "Ayarlar") { hideKeyboard(); showSettings = true }
-                actionBtn("line.3.horizontal", "Menü") { hideKeyboard(); showSettings = true }
+                actionBtn("line.3.horizontal", "MenÃƒÂ¼") { hideKeyboard(); showSettings = true }
             }
             HStack(spacing: 12) {
                 actionBtn("speaker.minus.fill", "Ses -") { sendKey("volume_down") }
@@ -174,15 +174,15 @@ struct ContentView: View {
     var settingsSheet: some View {
         NavigationView {
             Form {
-                Section(header: Text("Box bağlantısı")) {
-                    TextField("IP (örn. 192.168.1.7)", text: $host)
+                Section(header: Text("Box baÃ„Å¸lantÃ„Â±sÃ„Â±")) {
+                    TextField("IP (ÃƒÂ¶rn. 192.168.1.7)", text: $host)
                         .keyboardType(.numbersAndPunctuation).autocapitalization(.none).disableAutocorrection(true)
                     HStack {
-                        Button("Bağlan") { connect() }
+                        Button("BaÃ„Å¸lan") { connect() }
                         Spacer()
-                        Text(connected ? "Bağlı" : "Bağlı değil").foregroundColor(connected ? .green : .secondary)
+                        Text(connected ? "BaÃ„Å¸lÃ„Â±" : "BaÃ„Å¸lÃ„Â± deÃ„Å¸il").foregroundColor(connected ? .green : .secondary)
                     }
-                    Button(discovery.scanning ? "Taranıyor..." : "Cihazları Tara") { discovery.scan() }.disabled(discovery.scanning)
+                    Button(discovery.scanning ? "TaranÃ„Â±yor..." : "CihazlarÃ„Â± Tara") { discovery.scan() }.disabled(discovery.scanning)
                 }
                 if !discovery.devices.isEmpty {
                     Section(header: Text("Bulunan cihazlar")) {
@@ -195,7 +195,7 @@ struct ContentView: View {
                 }
                 Section(header: Text("Bilgi")) {
                     Text("Aynı Wi-Fi ağında olun. Box'ta Zank KB erişilebilirlik servisi açık olmalı.").font(.footnote)
-                    Text("Sürüm: " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?") + ")").font(.footnote).foregroundColor(.secondary)
+                    Text(appVersionText).font(.footnote).foregroundColor(.secondary)
                 }
             }
             .navigationTitle("Ayarlar")
@@ -219,7 +219,6 @@ struct ContentView: View {
                 TextEditor(text: $text)
                     .frame(minHeight: 140)
                     .padding(12)
-                    .scrollContentBackground(.hidden)
                     .background(Color.white.opacity(0.10))
                     .foregroundColor(.white)
                     .font(.system(size: 18))
@@ -229,8 +228,8 @@ struct ContentView: View {
 
                 VStack(spacing: 12) {
                     HStack(spacing: 12) {
-                        bigActionBtn("paperplane.fill", "Gönder", color: Color(red:0.22, green:0.52, blue:1.0)) { sendText() }
-                        bigActionBtn("doc.on.clipboard", "Yapıştır+Gönder", color: Color.white.opacity(0.14)) { pasteAndSend() }
+                        bigActionBtn("paperplane.fill", "GÃƒÂ¶nder", color: Color(red:0.22, green:0.52, blue:1.0)) { sendText() }
+                        bigActionBtn("doc.on.clipboard", "YapÃ„Â±Ã…Å¸tÃ„Â±r+GÃƒÂ¶nder", color: Color.white.opacity(0.14)) { pasteAndSend() }
                     }
                     HStack(spacing: 12) {
                         bigActionBtn("delete.left.fill", "Sil", color: Color.white.opacity(0.14)) { sendKey("backspace") }
@@ -272,7 +271,7 @@ struct ContentView: View {
                     }
                 }
                 .padding(.horizontal)
-                Text("Sürükle = imleç hareketi, tek tık = tıklama").font(.footnote).foregroundColor(.gray)
+                Text("SÃƒÂ¼rÃƒÂ¼kle = imleÃƒÂ§ hareketi, tek tÃ„Â±k = tÃ„Â±klama").font(.footnote).foregroundColor(.gray)
                 ZStack {
                     RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(0.07))
                     RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.14), lineWidth: 1)
@@ -301,25 +300,31 @@ struct ContentView: View {
         }
     }
 
+    var appVersionText: String {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "Sürüm: \(v) (\(b))"
+    }
+
     func hideKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 
     func connect() {
-        guard let url = baseURL?.appendingPathComponent("health") else { status = "Geçersiz IP"; connected = false; return }
-        status = "Bağlanıyor..."
+        guard let url = baseURL?.appendingPathComponent("health") else { status = "GeÃƒÂ§ersiz IP"; connected = false; return }
+        status = "BaÃ„Å¸lanÃ„Â±yor..."
         var req = URLRequest(url: url); req.timeoutInterval = 3
         URLSession.shared.dataTask(with: req) { _, resp, err in
             DispatchQueue.main.async {
-                if let err = err { status = "Bağlanamadı: \(err.localizedDescription)"; connected = false; return }
+                if let err = err { status = "BaÃ„Å¸lanamadÃ„Â±: \(err.localizedDescription)"; connected = false; return }
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                if code == 200 { status = "Bağlandı"; connected = true; showSettings = false }
-                else { status = "Yanıt: \(code)"; connected = false }
+                if code == 200 { status = "BaÃ„Å¸landÃ„Â±"; connected = true; showSettings = false }
+                else { status = "YanÃ„Â±t: \(code)"; connected = false }
             }
         }.resume()
     }
 
-    func sendText() { hideKeyboard(); guard let url = baseURL?.appendingPathComponent("send") else { status = "Önce bağlan"; return }; var req = URLRequest(url: url); req.httpMethod = "POST"; req.httpBody = text.data(using: .utf8); URLSession.shared.dataTask(with: req) { _,_,err in DispatchQueue.main.async { status = err == nil ? "Gönderildi" : "Hata: \(err!.localizedDescription)" } }.resume() }
-    func pasteAndSend() { let v = UIPasteboard.general.string ?? ""; if v.isEmpty { status = "Pano boş"; return }; text = v; sendText() }
-    func sendKey(_ key: String) { hideKeyboard(); guard let url = baseURL?.appendingPathComponent("key") else { status = "Önce bağlan"; return }; var req = URLRequest(url: url); req.httpMethod = "POST"; req.httpBody = key.data(using: .utf8); URLSession.shared.dataTask(with: req) { _,_,_ in DispatchQueue.main.async { status = "Tuş: \(key)" } }.resume() }
+    func sendText() { hideKeyboard(); guard let url = baseURL?.appendingPathComponent("send") else { status = "Ãƒâ€“nce baÃ„Å¸lan"; return }; var req = URLRequest(url: url); req.httpMethod = "POST"; req.httpBody = text.data(using: .utf8); URLSession.shared.dataTask(with: req) { _,_,err in DispatchQueue.main.async { status = err == nil ? "GÃƒÂ¶nderildi" : "Hata: \(err!.localizedDescription)" } }.resume() }
+    func pasteAndSend() { let v = UIPasteboard.general.string ?? ""; if v.isEmpty { status = "Pano boÃ…Å¸"; return }; text = v; sendText() }
+    func sendKey(_ key: String) { hideKeyboard(); guard let url = baseURL?.appendingPathComponent("key") else { status = "Ãƒâ€“nce baÃ„Å¸lan"; return }; var req = URLRequest(url: url); req.httpMethod = "POST"; req.httpBody = key.data(using: .utf8); URLSession.shared.dataTask(with: req) { _,_,_ in DispatchQueue.main.async { status = "TuÃ…Å¸: \(key)" } }.resume() }
     func sendMouse(dx: Int, dy: Int, click: Bool) {
         if click { hideKeyboard() }
         guard let base = baseURL else { return }
@@ -333,6 +338,6 @@ struct ContentView: View {
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
         URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
-        if click { DispatchQueue.main.async { self.status = "Tık" } }
+        if click { DispatchQueue.main.async { self.status = "TÃ„Â±k" } }
     }
 }
