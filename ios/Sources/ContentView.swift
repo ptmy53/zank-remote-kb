@@ -281,5 +281,19 @@ struct ContentView: View {
     func sendText() { hideKeyboard(); guard let url = baseURL?.appendingPathComponent("send") else { status = "Önce bağlan"; return }; var req = URLRequest(url: url); req.httpMethod = "POST"; req.httpBody = text.data(using: .utf8); URLSession.shared.dataTask(with: req) { _,_,err in DispatchQueue.main.async { status = err == nil ? "Gönderildi" : "Hata: \(err!.localizedDescription)" } }.resume() }
     func pasteAndSend() { let v = UIPasteboard.general.string ?? ""; if v.isEmpty { status = "Pano boş"; return }; text = v; sendText() }
     func sendKey(_ key: String) { hideKeyboard(); guard let url = baseURL?.appendingPathComponent("key") else { status = "Önce bağlan"; return }; var req = URLRequest(url: url); req.httpMethod = "POST"; req.httpBody = key.data(using: .utf8); URLSession.shared.dataTask(with: req) { _,_,_ in DispatchQueue.main.async { status = "Tuş: \(key)" } }.resume() }
-    func sendMouse(dx: Int, dy: Int, click: Bool) { if click { hideKeyboard() }; guard let base = baseURL else { return }; var comps = URLComponents(url: base.appendingPathComponent("mouse"), resolvingAgainstBaseURL: false); comps?.queryItems = [URLQueryItem(name:"dx",value:String(dx)), URLQueryItem(name:"dy",value:String(dy)), URLQueryItem(name:"click",value:click?"1":"0")]; guard let url = comps?.url else { return }; var req = URLRequest(url: url); req.httpMethod = "GET"; URLSession.shared.dataTask(with: req) { _,_,_ in }.resume(); if click { DispatchQueue.main.async { status = "Tık" } } }
+    func sendMouse(dx: Int, dy: Int, click: Bool) {
+        if click { hideKeyboard() }
+        guard let base = baseURL else { return }
+        var comps = URLComponents(url: base.appendingPathComponent("mouse"), resolvingAgainstBaseURL: false)
+        comps?.queryItems = [
+            URLQueryItem(name: "dx", value: String(dx)),
+            URLQueryItem(name: "dy", value: String(dy)),
+            URLQueryItem(name: "click", value: click ? "1" : "0")
+        ]
+        guard let url = comps?.url else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
+        if click { DispatchQueue.main.async { self.status = "Tık" } }
+    }
 }
