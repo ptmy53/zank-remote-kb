@@ -36,6 +36,8 @@ public class ZankImeService extends AccessibilityService {
     private final Handler main = new Handler(Looper.getMainLooper());
     private ServerSocket httpServer;
     private ServerSocket rawServer;
+    private ServerSocket zankTcpServer;
+    private java.net.DatagramSocket zankUdpServer;
     private WindowManager wm;
     private View cursor;
     private WindowManager.LayoutParams cursorLp;
@@ -64,8 +66,12 @@ public class ZankImeService extends AccessibilityService {
     public void onDestroy() {
         closeQuietly(httpServer);
         closeQuietly(rawServer);
+        closeQuietly(zankTcpServer);
+        if (zankUdpServer != null) { try { zankUdpServer.close(); } catch (Throwable ignored) {} }
         httpServer = null;
         rawServer = null;
+        zankTcpServer = null;
+        zankUdpServer = null;
         unregisterNsd();
         removeCursor();
         super.onDestroy();
@@ -94,6 +100,30 @@ public class ZankImeService extends AccessibilityService {
                 Log.i(TAG, "raw server on " + RAW_PORT);
             } catch (IOException e) {
                 Log.w(TAG, "raw bind failed: " + e.getMessage());
+            }
+        }
+        if (zankTcpServer == null || zankTcpServer.isClosed()) {
+            try {
+                ServerSocket s = new ServerSocket();
+                s.setReuseAddress(true);
+                s.bind(new InetSocketAddress(5555));
+                zankTcpServer = s;
+                startZankTcpAccept(s);
+                Log.i(TAG, "zank tcp on 5555");
+            } catch (IOException e) {
+                Log.w(TAG, "zank tcp bind failed: " + e.getMessage());
+            }
+        }
+        if (zankUdpServer == null || zankUdpServer.isClosed()) {
+            try {
+                java.net.DatagramSocket s = new java.net.DatagramSocket(null);
+                s.setReuseAddress(true);
+                s.bind(new InetSocketAddress(5554));
+                zankUdpServer = s;
+                startZankUdp(s);
+                Log.i(TAG, "zank udp on 5554");
+            } catch (IOException e) {
+                Log.w(TAG, "zank udp bind failed: " + e.getMessage());
             }
         }
     }
@@ -220,18 +250,20 @@ public class ZankImeService extends AccessibilityService {
         }
         main.post(new Runnable() {
             public void run() {
-                // Accessibility service: use ACTION_SET_TEXT on focused node
                 try {
-                    android.view.accessibility.AccessibilityNodeInfo node = getRootInActiveWindow();
-                    if (node == null) return;
-                    android.view.accessibility.AccessibilityNodeInfo focus = node.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
-                    if (focus == null) focus = node.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
-                    if (focus == null) { node.recycle(); return; }
+                    android.view.accessibility.AccessibilityNodeInfo node = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
+                    if (node == null) {
+                        Log.w(TAG, "No focused input node");
+                        return;
+                    }
+                    if (node.getChildCount() > 0) {
+                        android.view.accessibility.AccessibilityNodeInfo child = node.getChild(0);
+                        if (child != null) node = child;
+                    }
                     android.os.Bundle b = new android.os.Bundle();
                     b.putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-                    focus.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, b);
-                    focus.recycle();
-                    node.recycle();
+                    boolean ok = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+                    Log.i(TAG, "setText ok=" + ok + " len=" + text.length());
                 } catch (Throwable t) {
                     Log.w(TAG, "commit failed: " + t.getMessage());
                 }
@@ -260,6 +292,118 @@ public class ZankImeService extends AccessibilityService {
                 // fallback: try to send via input connection if available (won't be in AccessibilityService) - skip
             }
         });
+    }
+
+    private void startZankTcpAccept(final ServerSocket server) {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                while (!server.isClosed()) {
+                    try {
+                        final Socket socket = server.accept();
+                        Thread w = new Thread(new Runnable() {
+                            public void run() {
+                                try {
+                                    InputStream in = socket.getInputStream();
+                                    String data = B(in);
+                                    handleZankCommand(data);
+                                } catch (Throwable ignored) {}
+                                finally { closeQuietly(socket); }
+                            }
+                        });
+                        w.setDaemon(true);
+                        w.start();
+                    } catch (IOException e) { break; }
+                }
+            }
+        }, "zank-tcp-accept");
+        t.setDaemon(true); t.start();
+    }
+
+    private void startZankUdp(final java.net.DatagramSocket socket) {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                byte[] buf = new byte[65535];
+                while (!socket.isClosed()) {
+                    try {
+                        java.net.DatagramPacket p = new java.net.DatagramPacket(buf, buf.length);
+                        socket.receive(p);
+                        String data = new String(p.getData(), p.getOffset(), p.getLength(), UTF8);
+                        handleZankCommand(data);
+                        // simple discovery response
+                        if (data.contains("zank")) {
+                            byte[] resp = "zank-ok".getBytes(UTF8);
+                            try { socket.send(new java.net.DatagramPacket(resp, resp.length, p.getAddress(), p.getPort())); } catch (Throwable ignored) {}
+                        }
+                    } catch (IOException e) { break; }
+                }
+            }
+        }, "zank-udp");
+        t.setDaemon(true); t.start();
+    }
+
+    private static String B(InputStream inputStream) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try {
+            byte[] bArr = new byte[1024];
+            int r4;
+            do {
+                r4 = inputStream.read(bArr, 0, 1024);
+                if (r4 == -1) break;
+                out.write(bArr, 0, r4);
+            } while (r4 >= 1024);
+            out.flush();
+        } catch (Exception ignored) {}
+        return new String(out.toByteArray(), UTF8);
+    }
+
+    private void handleZankCommand(String data) {
+        if (data == null) return;
+        String s = data.trim();
+        if (s.isEmpty()) return;
+        Log.i(TAG, "cmd: " + (s.length() > 80 ? s.substring(0,80) : s));
+        try {
+            if (s.startsWith("setText")) {
+                int idx = s.indexOf("xt");
+                String text = idx >= 0 && s.length() > idx + 3 ? s.substring(idx + 3) : "";
+                commit(text);
+                return;
+            }
+            if (s.startsWith("pressEnter")) {
+                String text = s.length() > 11 ? s.substring(11) : "";
+                if (!text.isEmpty()) commit(text.replace("%s", " "));
+                sendKey(KeyEvent.KEYCODE_ENTER);
+                return;
+            }
+            if (s.startsWith("keyevent")) {
+                // keyevent 66 / keyevent KEYCODE_...
+                String[] parts = s.split("\\s+");
+                if (parts.length > 1) {
+                    try { sendKey(Integer.parseInt(parts[1].trim())); return; } catch (Exception ignored) {}
+                }
+            }
+            if (s.startsWith("mouseClick") || s.equals("click")) { clickCursor(); return; }
+            if (s.startsWith("mouse ")) {
+                String[] p = s.split("\\s+");
+                if (p.length >= 3) {
+                    try { moveCursor((int)Float.parseFloat(p[1]), (int)Float.parseFloat(p[2])); } catch (Exception ignored) {}
+                }
+                return;
+            }
+            // common dpad/keys
+            if (s.equals("dpadUp")) { sendKey(KeyEvent.KEYCODE_DPAD_UP); return; }
+            if (s.equals("dpadDown")) { sendKey(KeyEvent.KEYCODE_DPAD_DOWN); return; }
+            if (s.equals("dpadLeft")) { sendKey(KeyEvent.KEYCODE_DPAD_LEFT); return; }
+            if (s.equals("dpadRight")) { sendKey(KeyEvent.KEYCODE_DPAD_RIGHT); return; }
+            if (s.equals("dpadCenter")) { sendKey(KeyEvent.KEYCODE_DPAD_CENTER); return; }
+            if (s.equals("back")) { sendKey(KeyEvent.KEYCODE_BACK); return; }
+            if (s.equals("home")) { sendKey(KeyEvent.KEYCODE_HOME); return; }
+            if (s.equals("pressMenu") || s.equals("menu")) { sendKey(KeyEvent.KEYCODE_MENU); return; }
+            if (s.equals("volumeUp")) { sendKey(KeyEvent.KEYCODE_VOLUME_UP); return; }
+            if (s.equals("volumeDown")) { sendKey(KeyEvent.KEYCODE_VOLUME_DOWN); return; }
+            if (s.equals("volumeMute")) { sendKey(KeyEvent.KEYCODE_VOLUME_MUTE); return; }
+            // fallback: treat as text
+            // commit(s);
+        } catch (Throwable t) { Log.w(TAG, "cmd err: " + t.getMessage()); }
     }
 
     private String readRawResource(int id) throws IOException {
