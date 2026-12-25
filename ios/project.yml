@@ -30,6 +30,9 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: "Yerel ağdaki Zank KB box cihazını bulmak ve bağlanmak için gerekir."
+        NSBonjourServices:
+          - "_zankkb._tcp"
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1,2"

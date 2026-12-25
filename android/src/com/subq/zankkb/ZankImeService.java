@@ -41,12 +41,15 @@ public class ZankImeService extends AccessibilityService {
     private WindowManager.LayoutParams cursorLp;
     private int cursorX = 300;
     private int cursorY = 300;
+    private android.net.nsd.NsdManager nsdManager;
+    private android.net.nsd.NsdManager.RegistrationListener nsdListener;
 
     @Override
     public void onServiceConnected() {
         super.onServiceConnected();
         ensureServers();
         ensureCursor();
+        registerNsd();
     }
 
     @Override
@@ -63,6 +66,7 @@ public class ZankImeService extends AccessibilityService {
         closeQuietly(rawServer);
         httpServer = null;
         rawServer = null;
+        unregisterNsd();
         removeCursor();
         super.onDestroy();
     }
@@ -152,6 +156,33 @@ public class ZankImeService extends AccessibilityService {
                 wm = null;
             }
         });
+    }
+
+    private void registerNsd() {
+        try {
+            nsdManager = (android.net.nsd.NsdManager) getSystemService(NSD_SERVICE);
+            android.net.nsd.NsdServiceInfo info = new android.net.nsd.NsdServiceInfo();
+            info.setServiceName("ZankKB-" + android.os.Build.MODEL);
+            info.setServiceType("_zankkb._tcp.");
+            info.setPort(HTTP_PORT);
+            nsdListener = new android.net.nsd.NsdManager.RegistrationListener() {
+                public void onServiceRegistered(android.net.nsd.NsdServiceInfo s) { Log.i(TAG, "NSD registered"); }
+                public void onRegistrationFailed(android.net.nsd.NsdServiceInfo s, int e) { Log.w(TAG, "NSD reg failed " + e); }
+                public void onServiceUnregistered(android.net.nsd.NsdServiceInfo s) { }
+                public void onUnregistrationFailed(android.net.nsd.NsdServiceInfo s, int e) { }
+            };
+            nsdManager.registerService(info, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, nsdListener);
+        } catch (Throwable t) {
+            Log.w(TAG, "NSD error: " + t.getMessage());
+        }
+    }
+
+    private void unregisterNsd() {
+        try {
+            if (nsdManager != null && nsdListener != null) nsdManager.unregisterService(nsdListener);
+        } catch (Throwable ignored) {}
+        nsdListener = null;
+        nsdManager = null;
     }
 
     private void moveCursor(final int dx, final int dy) {
@@ -366,6 +397,7 @@ public class ZankImeService extends AccessibilityService {
         if (k.equals("right")) return KeyEvent.KEYCODE_DPAD_RIGHT;
         if (k.equals("sound") || k.equals("volume_up")) return KeyEvent.KEYCODE_VOLUME_UP;
         if (k.equals("channel") || k.equals("volume_down")) return KeyEvent.KEYCODE_VOLUME_DOWN;
+        if (k.equals("mute") || k.equals("volume_mute")) return KeyEvent.KEYCODE_VOLUME_MUTE;
         return -1;
     }
 
