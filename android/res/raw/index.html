@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Zank KB</title>
+</head>
+<body>
+<h1>Zank KB</h1>
+<p>Yazacaksan metni yukarıya yaz ve Gönder'a bas.</p>
+<input id="text" type="text" size="60" placeholder="Metin buraya">
+<button id="send">Gönder</button>
+<pre id="out"></pre>
+<script>
+var t = document.getElementById('text');
+var s = document.getElementById('send');
+var o = document.getElementById('out');
+s.addEventListener('click', function () {
+  var v = t.value;
+  fetch('/send', { method: 'POST', body: v })
+    .then(function (r) { return r.text(); })
+    .then(function (msg) { o.textContent = 'Gönderildi: ' + msg; })
+    .catch(function (e) { o.textContent = 'Hata: ' + e; });
+});
+t.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { s.click(); }
+});
+</script>
+</body>
+</html>

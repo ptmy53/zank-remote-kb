@@ -1,0 +1,10 @@
+# Android build artifacts
+android/out.apk
+android/res.zip
+android/classes/
+android/gen/
+android/patch1.ps1
+
+# iOS
+*.ipa
+*.dSYM
